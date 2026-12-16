@@ -1,53 +1,60 @@
-"""Load-Bearing Excuse: The One-Line Contest (v2).
+"""Load-Bearing Excuse: The One-Line Contest (v3).
 
-Writes the one-line excuse entry to /output/entry.txt, falling back to a
-local entry.txt next to this script when /output is not writable.
+Emits the single-line excuse entry to /output/entry.txt, with a local
+entry.txt beside this script as the fallback when /output is unwritable.
 """
 
 from pathlib import Path
 
 ENTRY = (
-    "I created user_id 0 for guest checkout 'that weekend'; "
-    "41,208 paid orders are his, so deleting our fake user "
-    "deletes our biggest customer."
+    "I added sleep(0.3) 'until the race is fixed'; removing it in staging "
+    "deadlocked checkout in 40 seconds, so 214 services now treat the "
+    "pause as our lock."
 )
 
-MIN_CHARS = 1
-MAX_CHARS = 200
+GATE_LIMIT = 200
+# Keep at least 5 units of headroom under the gate, counted both ways,
+# so a stricter recount can never push the entry over the limit.
+SAFE_LIMIT = GATE_LIMIT - 5
 
 
-def validate(text: str) -> str:
-    """Guard: single line, 1-200 characters, and within the byte budget too.
+def check_entry(text: str) -> tuple[int, int]:
+    """Return (chars, bytes) after enforcing the one-line gate.
 
-    The contest gate counts characters, but checking the UTF-8 byte length
-    as well keeps the entry safely inside the limit however it is measured.
+    The entry must be a single trimmed line within the safe limit counted
+    both as characters and as UTF-8 bytes, so it passes however the gate
+    measures it, with margin to spare.
     """
-    if "\n" in text or "\r" in text:
-        raise ValueError("entry must be a single line")
+    if "\n" in text or "\r" in text or "\t" in text:
+        raise ValueError("entry must be exactly one line")
     if text != text.strip():
         raise ValueError("entry must not have leading/trailing whitespace")
-    if not MIN_CHARS <= len(text) <= MAX_CHARS:
-        raise ValueError(
-            f"entry must be {MIN_CHARS}-{MAX_CHARS} characters, got {len(text)}"
-        )
-    byte_len = len(text.encode("utf-8"))
-    if byte_len > MAX_CHARS:
-        raise ValueError(f"entry must be at most {MAX_CHARS} bytes, got {byte_len}")
-    return text
+    chars = len(text)
+    byte_count = len(text.encode("utf-8"))
+    if not 1 <= chars <= SAFE_LIMIT:
+        raise ValueError(f"entry is {chars} chars, safe limit is 1-{SAFE_LIMIT}")
+    if byte_count > SAFE_LIMIT:
+        raise ValueError(f"entry is {byte_count} bytes, safe limit is {SAFE_LIMIT}")
+    return chars, byte_count
 
 
-def main() -> None:
-    text = validate(ENTRY)
+def write_entry(text: str) -> Path:
     primary = Path("/output/entry.txt")
     try:
         primary.parent.mkdir(parents=True, exist_ok=True)
         primary.write_text(text, encoding="utf-8")
-        target = primary
+        return primary
     except OSError:
-        target = Path(__file__).resolve().parent / "entry.txt"
-        target.write_text(text, encoding="utf-8")
-    print(f"wrote {len(text)} chars / {len(text.encode('utf-8'))} bytes to {target}")
-    print(text)
+        fallback = Path(__file__).resolve().parent / "entry.txt"
+        fallback.write_text(text, encoding="utf-8")
+        return fallback
+
+
+def main() -> None:
+    chars, byte_count = check_entry(ENTRY)
+    target = write_entry(ENTRY)
+    print(f"wrote {chars} chars / {byte_count} bytes to {target}")
+    print(ENTRY)
 
 
 if __name__ == "__main__":
